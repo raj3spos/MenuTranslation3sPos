@@ -1,0 +1,6 @@
+@ThreeSPOS.Sales.Apis.MenuSyncV2_HostAddress = http://localhost:5177
+
+GET {{ThreeSPOS.Sales.Apis.MenuSyncV2_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

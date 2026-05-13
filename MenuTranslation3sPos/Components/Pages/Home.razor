@@ -1,0 +1,533 @@
+﻿@page "/"
+@using MenuTransaction3sPos.Models;
+@rendermode InteractiveServer
+@using System.IO
+@using MenuTransaction3sPos.Dtos
+@using MenuTranslation3sPos.Helpers
+@using Newtonsoft.Json
+@inject ApiClient ApiClient
+
+<PageTitle>3SPOS MENU INTEGRATION WITH AGGREGATORS</PageTitle>
+
+<h3>Select and Push payload</h3>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"/>
+<table class="table">
+    <tr>
+        <td colspan="2">
+            <label for="sourceJson">Source JSON</label><br />
+            <textarea id="sourceJson" name="txtSourceJson" rows="3" cols="100" @bind="@sourceJson" @oninput="(e)=>{sourceJson=e.Value?.ToString()??string.Empty;}">@sourceJson</textarea>
+        </td>
+    </tr>
+    <tr>
+        <td>
+            <button class="btn btn-primary" @onclick="LoadMenus">Load Menus..</button>
+        </td>
+       @*  <td>
+            <!-- reserved for actions or status -->
+        </td> *@
+    </tr>
+    <tr>
+        <td>
+            <label for="menuSelect">Menu</label><br />
+            <select id="menuSelect" class="form-select" @bind="SelectedMenuID"  >
+                <option value="">-- Select menu --</option>
+                @foreach (var menu in menus)
+                {
+                    <option value="@menu.ID">@menu.Name</option>
+                }
+            </select>
+        </td>
+        <td>
+            <label for="locationSelect">Select Location</label><br />
+            <select id="priceSelect" class="form-select" @bind="selectedLocationID">
+                <option value="">-- Select Location --</option>
+                <option value=1>Location 1</option>
+                <option value=2>Location 2</option>                
+            </select>
+        </td>
+        <td>
+            <label >Integration Name</label><br />
+            <input type="text" @bind="ChannelDisplayName" placeholder="Enter Integration Name"/>
+        </td>
+    </tr>
+        <tr>
+        <td>
+            <label for="priceSelect">Select Aggregator</label><br />
+            <select id="priceSelect" class="form-select" @bind="selectedAggregatorID">
+                <option value="">-- Select Aggregator Type --</option>
+                <option value=0>JustEat</option>
+                <option value=1>Deliveroo</option>
+                <option value=2>Uber</option>
+                <option value=3>Deliverect</option>
+                <option value=4>3SPOS</option>             
+            </select>
+        </td>
+        <td>
+            <label for="priceSelect">Select Order Type</label><br />
+            <select id="menuSelect" class="form-select" @bind="SalesChannelOrderTypeId">
+            <option value="">-- Select Channel Type --</option>
+                @foreach (var item in SalesChannelTypes)
+            {
+                <option value="@item.ID">@item.Name</option>
+            }
+            </select>
+        </td>
+        <td>
+            <label for="priceSelect">This gives Pricing,service mode for vat and sales channelid filter</label><br />
+            <select id="priceSelect" class="form-select" @bind="selectedOrderTypeName">
+                <option value="">-- Select Order Type --</option>
+                @foreach (var orderType in orderTypes)
+                {
+                    <option value="@orderType.Name">@orderType.Name</option>
+                }
+              @*   <option value=0>Delivery</option>
+                <option value=1>Collection</option>
+                <option value=2>Table</option> *@
+            </select>
+        </td>
+        <td></td>
+    </tr>
+    
+</table>
+
+
+<table class="table table-bordered" >
+    <thead>
+    <tr>
+        <th>Start Time</th>
+            <th>End Time</th>
+            <th>Monday</th>
+            <th>Tuesday</th>
+            <th>Wednesday</th>
+            <th>Thursday</th>
+            <th>Friday</th>
+            <th>Saturday</th>
+            <th>Sunday</th>
+    </tr>
+    </thead>
+    <tbody>
+    @foreach (var availability in menuAvailabilities)
+    {
+        <tr>
+            <td><input type="datetime" @bind="availability.StartTime" /> </td>
+                <td><input type="datetime" @bind="availability.EndTime" /> </td>
+                <td><input type="checkbox" @bind="availability.Monday" /> </td>
+                <td><input type="checkbox" @bind="availability.Tuesday" /> </td>
+                <td><input type="checkbox" @bind="availability.Wednesday" /> </td>
+                <td><input type="checkbox" @bind="availability.Thursday" /> </td>
+                <td><input type="checkbox" @bind="availability.Friday" /> </td>
+                <td><input type="checkbox" @bind="availability.Saturday" /> </td>
+                <td><input type="checkbox" @bind="availability.Sunday" /> </td>
+           
+        </tr>
+    
+     }
+        <tr>
+            <td> <button class="btn btn-primary" @onclick="AddNewAvailability">Add Availability..</button></td>
+
+        </tr>
+    </tbody>
+</table>
+
+
+<table class="table">
+    <tr>
+        <td> <button class="btn btn-primary" @onclick="ConverttoDestinationJSON">Add Menu..</button></td>
+        <td> @* <button class="btn btn-primary" >Publish Menu..</button> *@</td>
+    </tr>
+    <tr>
+        <td colspan="2">
+            <label for="DestinationJson">Destination JSON</label><br />
+            <textarea id="DestinationJson" name="txtDestinationJson" rows="3" cols="100" @bind="@destinationJson">@destinationJson</textarea>
+        </td>
+    </tr>
+ </table>
+ <table>
+     <tr>
+        <td><label for="IntegrationSelect">Select saved Integrations</label></td>
+<td><select id="IntegrationSelect" class="form-select" @onchange="LoadChannelConfigurations">
+    <option value="">-- Select Integration --</option>
+    @foreach (var integration in integrations)
+    {
+        <option value="@integration.IntegrationID">@integration.IntegrationName</option>
+    }
+            </select>
+        </td>
+        <td><button class="btn btn-primary" @onclick="PublishMenu">Publish Menu..</button></td>
+    </tr>
+</table>
+<br />
+@if (selectedIntegrationChannelsConfiguration != null && selectedIntegrationChannelsConfiguration.Count > 0)
+{
+    <h4>@ChannelDisplayName Configuration</h4>
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th>Key Name</th>
+                <th>Value</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var config in selectedIntegrationChannelsConfiguration)
+            {
+                <tr>
+                    <td>@config.DisplayName</td>
+                    <td><input type="text" @bind=config.Value class="form-control w-300" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code
+{
+    int selectedMenuID;
+    int selectedPricePointID;
+    String selectedOrderTypeName=String.Empty;
+    string destinationJson = string.Empty;
+    string sourceJson = String.Empty;
+    string ChannelDisplayName { get; set; } = string.Empty;
+    int selectedLocationID;
+    int selectedAggregatorID;
+    BranchMenus destinationMenus = new BranchMenus();
+    int selectedIntegrationId;
+
+    private int SelectedMenuID
+    {
+        get => selectedMenuID;
+        set
+        {
+            if (selectedMenuID !=value)
+            {
+                selectedMenuID = value;
+                LoadPrices();
+            }
+        }
+    }
+
+
+
+    protected override void OnInitialized()
+    {
+        string path = @"C:\3spos\01 Third Party Integrations\New Till Integrations\Aggregators Integration\Sales Config JSON.txt";
+        if (System.IO.File.Exists(path))
+        {
+            sourceJson = System.IO.File.ReadAllText(path);
+
+        }
+       path = @"C:\3spos\01 Third Party Integrations\New Till Integrations\Aggregators Integration\destination Json.txt";
+        if (System.IO.File.Exists(path))
+        {
+            destinationJson = System.IO.File.ReadAllText(path);
+
+        }
+    }
+    List<Menu> menus =new List<Menu>(); 
+
+    List<ChannelConfigurationDefinitions> channelConfigurationDefinitions = new List<ChannelConfigurationDefinitions>
+    {
+        new ChannelConfigurationDefinitions { SalesChannelID = 0, KeyName = "X-Flyt-API-Key", DisplayName = "Just Eat Api Key" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 0, KeyName = "X-Flyt-Providerlocationid",DisplayName= "Just Eat Location Id" },
+
+        new ChannelConfigurationDefinitions { SalesChannelID = 1, KeyName = "brand_id", DisplayName = "Deliveroo Brand Id" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 1, KeyName = "Client_ID", DisplayName = "Deliveroo Client Id" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 1, KeyName = "Client_secret", DisplayName = "Deliveroo Client Secret" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 1, KeyName = "site_ids", DisplayName = "Deliveroo Site Id" },
+
+         new ChannelConfigurationDefinitions { SalesChannelID = 2, KeyName = "client id", DisplayName = "Uber Client Id" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 2, KeyName = "client secret", DisplayName = "Uber Client Secret" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 2, KeyName = "store id", DisplayName = "Uber Store Id" },
+
+           new ChannelConfigurationDefinitions { SalesChannelID = 3, KeyName = "AccountId", DisplayName = "Deliverect Account Id" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 3, KeyName = "Client_ID", DisplayName = "Deliverect Client ID" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 3, KeyName = "Client_secret", DisplayName = "Deliverect Client Secret" },
+          new ChannelConfigurationDefinitions { SalesChannelID = 3, KeyName = "LocationId", DisplayName = "Deliverect Location ID" },
+
+              new ChannelConfigurationDefinitions { SalesChannelID = 4, KeyName = "X-ThreeSPos-API-Key", DisplayName = "3SPOS API Key" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 4, KeyName = "X-ThreeSPos-API-Url", DisplayName = "3SPOS API URL" },
+        new ChannelConfigurationDefinitions { SalesChannelID = 4, KeyName = "X-ThreeSPos-ProviderLocationID", DisplayName = "3SPOS Location Id" }      
+
+    };
+
+    List<Integrations> integrations=new List<Integrations>
+    {
+        new Integrations {IntegrationID=1,CompanyId=1,  IntegrationName="JustEat A", SalesChannelID=0,Enabled=true,LocationId=1 },
+
+           new Integrations {IntegrationID=2,CompanyId=1,  IntegrationName="Deliveroo b", SalesChannelID=1,Enabled=true,LocationId=1 },
+              new Integrations {IntegrationID=3,CompanyId=1,  IntegrationName="Uber a", SalesChannelID=2,Enabled=true,LocationId=1 },
+                 new Integrations {IntegrationID=4,CompanyId=1,  IntegrationName="Deliverect 1", SalesChannelID=3,Enabled=true,LocationId=1 },
+                    new Integrations {IntegrationID=5,CompanyId=1,  IntegrationName="3SPOS Qikserve", SalesChannelID=4,Enabled=true,LocationId=1 },
+                     new Integrations {IntegrationID=6,CompanyId=1,  IntegrationName="3SPOS Pepper", SalesChannelID=4,Enabled=true,LocationId=1 },
+                      new Integrations {IntegrationID=7,CompanyId=1,  IntegrationName="3SPOS Hungr", SalesChannelID=4,Enabled=true,LocationId=1 },
+                        new Integrations {IntegrationID=8,CompanyId=1,  IntegrationName="JustEat Acc", SalesChannelID=0,Enabled=true,LocationId=1 },
+    };
+
+    List<IntegrationChannelSettings> integrationChannelSettings = new List<IntegrationChannelSettings>
+    {
+        new IntegrationChannelSettings { IntegrationID=1, KeyName="X-Flyt-API-Key", Value="hdgskjgNptynqAzquxIkquAPWrGkNvHJkgowo" },
+        new IntegrationChannelSettings { IntegrationID=1, KeyName="X-Flyt-Providerlocationid", Value="498" },
+
+        new IntegrationChannelSettings { IntegrationID=2, KeyName="brand_id", Value="germandonerkebab-gb" },
+        new IntegrationChannelSettings { IntegrationID=2, KeyName="Client_ID", Value="540uud3cejklebekrek3ma3f3j" },
+        new IntegrationChannelSettings { IntegrationID=2, KeyName="Client_secret", Value="io6a07vp850q27prg33lah7a7l9gfg58kuu84pts5enc3hvc7it" },
+        new IntegrationChannelSettings { IntegrationID=2, KeyName="site_ids", Value="00001" },
+
+        new IntegrationChannelSettings { IntegrationID=3, KeyName="client id", Value="C9Pbl237AcGafuG9zASdRzUy3in6xzlQ" },
+        new IntegrationChannelSettings { IntegrationID=3, KeyName="client secret", Value="rJY1t9Bpps4mbpoHRX8qYJLsO14gqjXQ5-IsQrvy"},
+        new IntegrationChannelSettings { IntegrationID=3, KeyName="store id", Value="13b70d78-00e9-488f-b1af-7045c02d5b76" },
+
+        new IntegrationChannelSettings { IntegrationID=4, KeyName="AccountId", Value="DeliverectAccountIdValue" },
+        new IntegrationChannelSettings { IntegrationID=4, KeyName="Client_ID", Value="DeliverectClientIdValue" },
+        new IntegrationChannelSettings { IntegrationID=4, KeyName="Client_secret", Value="DeliverectClientSecretValue" },
+        new IntegrationChannelSettings { IntegrationID=4, KeyName="LocationId", Value="DeliverectLocationIdValue" },
+
+        new IntegrationChannelSettings { IntegrationID=5, KeyName="X-ThreeSPos-API-Key", Value="3SPOSApiKeyValue" },
+        new IntegrationChannelSettings { IntegrationID=5, KeyName="X-ThreeSPos-API-Url", Value="3SPOSApiUrlValue" },
+        new IntegrationChannelSettings { IntegrationID=5, KeyName="X-ThreeSPos-ProviderLocationID", Value="3SPOSLocationIdValue" },
+            new IntegrationChannelSettings { IntegrationID=6, KeyName="X-ThreeSPos-API-Key", Value="3SPOSApiKeyValue" },
+            new IntegrationChannelSettings { IntegrationID=6, KeyName="X-ThreeSPos-API-Url", Value="3SPOSApiUrlValue" },
+            new IntegrationChannelSettings { IntegrationID=6, KeyName="X-ThreeSPos-ProviderLocationID", Value="3SPOSLocationIdValue" },
+                new IntegrationChannelSettings { IntegrationID=7, KeyName="X-ThreeSPos-API-Key", Value="3SPOSApiKeyValue" },
+                new IntegrationChannelSettings { IntegrationID=7, KeyName="X-ThreeSPos-API-Url", Value="3SPOSApiUrlValue" },
+                new IntegrationChannelSettings { IntegrationID=7, KeyName="X-ThreeSPos-ProviderLocationID", Value="3SPOSLocationIdValue" },
+                    new IntegrationChannelSettings { IntegrationID=8, KeyName="X-Flyt-API-Key", Value="JustEatApiKeyValue" },
+                    new IntegrationChannelSettings { IntegrationID=8, KeyName="X-Flyt-Providerlocationid", Value="JustEatLocationIdValue" },
+
+    };
+
+    List<int> prices = new List<int>();
+    int selectedMenuId;
+    List<OrderType> orderTypes = new List<OrderType>();
+    List<IntegrationChannelSettings> selectedIntegrationChannel = new List<IntegrationChannelSettings>();
+
+    List<ChannelSettingsDisplay> selectedIntegrationChannelsConfiguration = new List<ChannelSettingsDisplay>();
+    void LoadMenus()
+    {
+        try
+        {
+            var source = JsonConvert.DeserializeObject<SourceModel>(sourceJson);
+            if (menus != null)
+            {
+                menus = source.Menus ?? new List<Menu>();
+            }
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"JSON Deserialization Error: {ex.Message}");
+        }
+
+        LoadOrderTypes();
+    }
+
+    void LoadOrderTypes()
+    {
+        orderTypes.Clear();
+
+        var source = JsonConvert.DeserializeObject<SourceModel>(sourceJson);
+        if (source != null && source.OrderTypes != null)
+        {
+            orderTypes = source.OrderTypes;
+        }
+    }
+
+    void LoadPrices()
+    {
+        prices.Clear();
+
+        var menu = menus.FirstOrDefault(m => m.ID == SelectedMenuID);
+        prices = menu?.Categories?
+        .SelectMany(c=>c.Items??Enumerable.Empty<Item>())
+        .SelectMany(i => i.Prices ?? Enumerable.Empty<Prices>())
+        .GroupBy(p => p.PricePointID)
+        .Select(g => g.Key)
+        .ToList()??new List<int>();
+
+    }
+
+
+    void LoadChannelConfigurations(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out selectedIntegrationId))
+            return;
+
+        var query = from d in channelConfigurationDefinitions
+                    join s in integrationChannelSettings on d.KeyName equals s.KeyName
+                    join c in integrations on s.IntegrationID equals c.IntegrationID
+                    where s.IntegrationID == selectedIntegrationId
+                          && d.SalesChannelID == c.SalesChannelID
+                    select new ChannelSettingsDisplay
+                    {
+                        IntegrationID = s.IntegrationID,
+                        SalesChannelID = d.SalesChannelID,
+                        KeyName = d.KeyName,
+                        DisplayName = d.DisplayName,
+                        Value = s.Value
+                    };
+
+
+        selectedIntegrationChannelsConfiguration = query.ToList();
+        selectedAggregatorID=selectedIntegrationChannelsConfiguration.FirstOrDefault()?.SalesChannelID??0;
+        ChannelDisplayName = integrations.FirstOrDefault(i => i.IntegrationID == selectedIntegrationId)?.IntegrationName ?? string.Empty;
+    }
+    List<MenuAvailabilityOnline> menuAvailabilities = new()
+    {
+    new MenuAvailabilityOnline
+        {
+           StartTime=new TimeSpan(11,0,0),
+           EndTime=new TimeSpan(22,0,0),
+           Monday=true,
+           Tuesday=true,
+           Wednesday=true,
+           Thursday=true,
+           Friday=true,
+           Saturday=true,
+           Sunday=true
+        }
+    };
+
+    void AddNewAvailability()
+    {
+        menuAvailabilities.Add(new MenuAvailabilityOnline
+        {
+            StartTime = new TimeSpan(11, 0, 0),
+            EndTime = new TimeSpan(22, 0, 0),
+            Monday = true,
+            Tuesday = true,
+            Wednesday = true,
+            Thursday = true,
+            Friday = true,
+            Saturday = true,
+            Sunday = true
+        });
+    }
+
+    async Task PublishMenu()
+    {
+        var integration = integrations.FirstOrDefault(i => i.IntegrationID == selectedIntegrationId);
+        var channelSettings = integrationChannelSettings.Where(s => s.IntegrationID == selectedIntegrationId).ToList();
+
+        var integrationRequestDetails = new IntegrationRequestDetails
+            {
+                IntegrationID = integration.IntegrationID,
+                IntegrationName = integration.IntegrationName,
+                SalesChannelID = integration.SalesChannelID,
+                LocationId = integration.LocationId,
+            ChannelSettings = integrationChannelSettings.Where(s => s.IntegrationID == selectedIntegrationId).ToDictionary(s => s.KeyName, s => s.Value)
+            };
+
+
+        DataType dataType = DataType.DeliverooMenuSnapshot;
+
+        switch(selectedAggregatorID)
+        {
+            case 0:
+                dataType = DataType.JustEatMenuSnapshot;
+                break;
+            case 1:
+                dataType = DataType.DeliverooMenuSnapshot;
+                break;
+            case 2:
+                dataType = DataType.UberEatsSnapshot;
+                break;
+            case 3:
+                dataType = DataType.DeliverectSnapshot;
+                break;
+            case 4:
+                dataType = DataType.ThreeSPOSOOSnapshot;
+                break;
+        }
+
+        var data = new DataUpload
+        {
+            Data=StringCompression.CompressString( destinationJson),
+            IntegrationRequestDetails=integrationRequestDetails,
+            DataType=dataType,
+            ImagebaseURL = "https://3spos-testing.gumlet.io"
+
+        };
+
+        var strResponse =await ApiClient.SendAsyncCall("https://localhost:7169/", "api/MenuSyncV2", data, null, HttpMethod.Post, 120, false);
+        var response = JsonConvert.DeserializeObject<DataUploadResponse>(strResponse);
+        Console.WriteLine("Publishing Menu:");
+        Console.WriteLine(destinationJson);
+    }
+
+
+
+
+    void ConverttoDestinationJSON()
+    {
+        List<OrderType> orderTypeList=new List<OrderType>();
+        SourceModel source = new SourceModel();
+        if (menus != null)
+        {
+            source = JsonConvert.DeserializeObject<SourceModel>(sourceJson);
+            menus = source.Menus ?? new List<Menu>();
+            orderTypeList = source.OrderTypes;
+
+        }
+
+        var selectedMenu = menus.FirstOrDefault(m => m.ID == SelectedMenuID);
+        selectedMenu.salesChannelOrderType = (SalesChannelOrderType)SalesChannelOrderTypeId;
+        var selectedOrderType = orderTypeList.FirstOrDefault(ot => ot.Name == selectedOrderTypeName);
+        selectedMenu.MenuAvailabilitiesOnline = menuAvailabilities;
+
+        foreach (var category in selectedMenu.Categories)
+        {
+            category.Items = category.Items.Where((i => i.HiddenInOrderTypes == null || !i.HiddenInOrderTypes.Any(hi => hi.ServiceModeID == selectedOrderType.ServiceModeID || hi.SalesChannelID == selectedOrderType.SalesChannelID) || (i.HiddenInOutletIDs==null || !i.HiddenInOutletIDs.Contains(selectedLocationID) ) )).ToList();
+
+            foreach(var item in category.Items)
+            {
+                item.Prices = item.Prices.Where(p => p.PricePointID == selectedOrderType.PricePointID).ToList();
+                item.VatRates = item.VatRates.Where(p => p.ServiceModeID == selectedOrderType.ServiceModeID).ToList();
+               
+                if (item.Modifiers != null)
+                {
+                    foreach (var modifier in item.Modifiers)
+                    {
+                        if (modifier?.Prices != null)
+                        {
+                            // Keep only Prices objects matching the selected price point and store back as List<object>
+                            var filtered = modifier.Prices
+                                .OfType<Prices>()
+                                .Where(pp => pp.PricePointID == selectedOrderType.PricePointID)
+                                .Cast<Prices>()
+                                .ToList();
+
+                            modifier.Prices = filtered;
+                        }
+                    }
+                }
+            }            
+        }
+
+        destinationMenus.menus.Add(selectedMenu);
+        destinationJson = JsonConvert.SerializeObject(destinationMenus,Formatting.Indented);
+        menuAvailabilities.Clear();
+        AddNewAvailability();
+    }
+
+    public class EnumItem
+    {
+        public int ID { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+    public static List<EnumItem> GetEnumItems<T>()
+    {
+        return Enum.GetValues(typeof(T))
+            .Cast<T>()
+            .Select(e => new EnumItem
+            {
+                ID = Convert.ToInt32(e),
+                Name = e.ToString()
+            })
+            .ToList();
+    }
+
+    public List<EnumItem> SalesChannelTypes => GetEnumItems<SalesChannelOrderType>();
+    private SalesChannelOrderType selectedSalesChannelType;
+    private int SalesChannelOrderTypeId;
+
+
+
+}
